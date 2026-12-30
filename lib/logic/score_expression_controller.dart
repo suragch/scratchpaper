@@ -29,6 +29,14 @@ class ScoreExpressionController extends ChangeNotifier {
   /// Cursor offset within the compact raw expression (`0..rawLength`).
   int get cursorOffset => _cursor;
 
+  bool get canMoveCursorLeft => _cursor > 0;
+  bool get canMoveCursorRight => _cursor < _raw.length;
+
+  void moveCursorLeft() => setCursor(_cursor - 1);
+  void moveCursorRight() => setCursor(_cursor + 1);
+  void moveCursorToStart() => setCursor(0);
+  void moveCursorToEnd() => setCursor(_raw.length);
+
   /// Cursor offset within [displayExpression].
   int get displayCursorOffset {
     var offset = 0;

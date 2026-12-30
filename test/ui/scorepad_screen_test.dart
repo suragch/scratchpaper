@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scratchpaper/app/app.dart';
@@ -100,15 +102,15 @@ void main() {
     expect(find.text('10 + 5'), findsOneWidget);
     expect(find.text('= 15'), findsOneWidget);
 
-    // Tap Next -> commits 15 to Player 1 and advances to Player 2.
-    await tester.tap(find.text('Next →'));
+    // Tap Next player arrow -> commits 15 to Player 1 and advances to Player 2.
+    await tester.tap(find.byTooltip('Next player'));
     await tester.pumpAndSettle();
 
-    // Enter 25 for Player 2 and tap Finish ✓.
+    // Enter 25 for Player 2 and tap Done.
     await tester.tap(keypadButton('2'));
     await tester.tap(keypadButton('5'));
     await tester.pump();
-    await tester.tap(find.text('Finish ✓'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     // Verify both cells and headers reflect the scores.
@@ -202,7 +204,7 @@ void main() {
 
     // Entering an explicit 0 and committing makes Round 2 appear.
     await tester.tap(keypadButton('0'));
-    await tester.tap(find.text('Finish ✓'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.byType(RoundRow), findsNWidgets(2));
     expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsOneWidget);
@@ -301,17 +303,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(keypadButton('1'));
     await tester.tap(keypadButton('0'));
-    await tester.tap(find.text('Next →'));
+    await tester.tap(find.byTooltip('Next player'));
     await tester.pumpAndSettle();
     await tester.tap(keypadButton('2'));
     await tester.tap(keypadButton('0'));
-    await tester.tap(find.text('Finish ✓'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     // Open Round 1, Player 1 and change 10 -> 15 (without tapping Done).
     await tester.tap(find.text('10').last);
     await tester.pumpAndSettle();
-    await tester.tap(keypadButton('Clear'));
+    await tester.tap(find.bySemanticsLabel('Clear'));
     await tester.tap(keypadButton('1'));
     await tester.tap(keypadButton('5'));
     await tester.pump();
@@ -329,7 +331,7 @@ void main() {
     expect(find.text('Total: 20'), findsOneWidget);
 
     // Update Player 2 from 20 -> 25 and tap placeholder row for Player 1.
-    await tester.tap(keypadButton('Clear'));
+    await tester.tap(find.bySemanticsLabel('Clear'));
     await tester.tap(keypadButton('2'));
     await tester.tap(keypadButton('5'));
     await tester.tap(find.bySemanticsLabel('Round 2, Player 1, blank'));
@@ -376,7 +378,7 @@ void main() {
     // Open cell, tap C, dismiss by tapping scrim.
     await tester.tap(find.text('15').last);
     await tester.pumpAndSettle();
-    await tester.tap(keypadButton('Clear'));
+    await tester.tap(find.bySemanticsLabel('Clear'));
     await tester.pump();
     await tester.tapAt(const Offset(195, 100));
     await tester.pumpAndSettle();
@@ -402,7 +404,7 @@ void main() {
     // Re-open, clear with C, and confirm with Done.
     await tester.tap(find.text('10 + 5'));
     await tester.pumpAndSettle();
-    await tester.tap(keypadButton('Clear'));
+    await tester.tap(find.bySemanticsLabel('Clear'));
     await tester.pump();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -806,9 +808,9 @@ void main() {
     await tester.tap(find.text('410').last);
     await tester.pumpAndSettle();
 
-    // Tap near the left edge of the expression display (before '4' in 410).
-    final displayRect = tester.getRect(find.byType(ExpressionDisplay));
-    await tester.tapAt(Offset(displayRect.left + 24, displayRect.bottom - 20));
+    // Tap left of '4' in 410 (just to the right of the Clear button).
+    final clearRect = tester.getRect(find.bySemanticsLabel('Clear'));
+    await tester.tapAt(Offset(clearRect.right + 20, clearRect.center.dy));
     await tester.pump();
 
     // Press minus to turn 410 into -410 without deleting/retyping.
@@ -893,5 +895,87 @@ void main() {
       controller.activeGame.rounds.first.entryFor(p1.id).terms,
       [34, 42, 32],
     );
+  });
+
+  testWidgets('cursor arrow keys move, disable at edges, and long-press jumps',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    await tester.tap(firstPlaceholderCell());
+    await tester.pumpAndSettle();
+
+    // Empty cell: both Clear and cursor arrows are disabled.
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor left')).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor right')).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Clear')).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+
+    // Enter 410 -> left enabled, right disabled, Clear enabled.
+    await tester.tap(keypadButton('4'));
+    await tester.tap(keypadButton('1'));
+    await tester.tap(keypadButton('0'));
+    await tester.pump();
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor left')).flagsCollection.isEnabled,
+      Tristate.isTrue,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor right')).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Clear')).flagsCollection.isEnabled,
+      Tristate.isTrue,
+    );
+
+    // Long-press left arrow to jump before '4', then press minus -> -410.
+    await tester.longPress(keypadButton('Cursor left'));
+    await tester.pump();
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor left')).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Cursor right')).flagsCollection.isEnabled,
+      Tristate.isTrue,
+    );
+
+    await tester.tap(keypadButton('Minus'));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('-410'),
+      ),
+      findsOneWidget,
+    );
+
+    // Long-press right arrow to jump to end, backspace '0' -> -41.
+    await tester.longPress(keypadButton('Cursor right'));
+    await tester.pump();
+    await tester.tap(keypadButton('Backspace'));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('-41'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    final p1 = controller.activeGame.players.first;
+    expect(controller.activeGame.rounds.first.entryFor(p1.id).terms, [-41]);
   });
 }

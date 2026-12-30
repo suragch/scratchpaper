@@ -6,7 +6,7 @@ A simple, intuitive digital scorepad for card games built with Flutter.
 
 - **Scorepad Grid** — Track players across columns with live running totals and a trophy indicator for the current leader.
 - **Inline Calculator Keypad** — Tap any score cell (or start a new round row) to enter single or multi-term scores like `10 + 10 - 5`. Displays the expression tape, live total, and projected player total as you type.
-  - Swipe left/right on the keypad header (or use the arrow buttons / `Next →`) to move between players.
+  - Swipe left/right on the keypad header (or use the arrow buttons) to move between players.
   - Hold backspace to clear, or swipe down on the header to dismiss.
 - **High / Low Win Mode** — Toggle between highest score wins and lowest score wins directly from the app bar.
 - **Player & Round Management** — Add, rename, reorder (Move Left / Move Right), or remove players. Long-press a round number to edit its label or delete the round.

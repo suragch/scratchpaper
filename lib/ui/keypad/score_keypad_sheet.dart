@@ -67,7 +67,6 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
   late ScoreEntry _originalEntry;
   late int _basePlayerTotal;
   String? _roundLabel;
-  final Set<String> _visitedPlayerIds = {};
 
   double _swipeAccumulatedDx = 0;
   double _dismissDragDy = 0;
@@ -78,7 +77,6 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
     _loadCell(
       widget.roundIndex,
       widget.playerIndex,
-      resetVisited: true,
       notifyParent: false,
     );
     _expression.addListener(_syncDraft);
@@ -93,7 +91,6 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
       _loadCell(
         widget.roundIndex,
         widget.playerIndex,
-        resetVisited: roundChanged,
         notifyParent: false,
       );
     } else if (_currentRoundIndex < widget.game.rounds.length) {
@@ -111,7 +108,6 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
   void _loadCell(
     int roundIndex,
     int playerIndex, {
-    bool resetVisited = false,
     bool notifyParent = true,
   }) {
     final safeRound = roundIndex.clamp(0, widget.game.rounds.length - 1);
@@ -125,10 +121,6 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
     _roundLabel = round.label;
     _originalEntry = existing;
     _basePlayerTotal = widget.game.totalForPlayer(player.id);
-    if (resetVisited) {
-      _visitedPlayerIds.clear();
-    }
-    _visitedPlayerIds.add(player.id);
 
     _expression.load(existing);
     _syncDraft();
@@ -181,31 +173,10 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
     });
   }
 
-  bool get _isFinishAction {
-    final players = widget.game.players;
-    if (players.length <= 1) return true;
-    return players.every((p) => _visitedPlayerIds.contains(p.id));
-  }
-
   void _handleDone() {
     HapticFeedback.lightImpact();
     commitCurrent();
     widget.onClose();
-  }
-
-  void _handleNextOrFinish() {
-    commitCurrent();
-    if (_isFinishAction) {
-      HapticFeedback.mediumImpact();
-      widget.onClose();
-      return;
-    }
-    HapticFeedback.lightImpact();
-    final players = widget.game.players;
-    final nextIndex = (_currentPlayerIndex + 1) % players.length;
-    setState(() {
-      _loadCell(_currentRoundIndex, nextIndex);
-    });
   }
 
   @override
@@ -335,16 +306,24 @@ class ScoreKeypadSheetState extends State<ScoreKeypadSheet> {
                 expression: _expression,
                 basePlayerTotal: _basePlayerTotal,
                 originalCellTotal: _originalEntry.total,
-              ),
-              KeypadGrid(
-                onDigit: _expression.appendDigit,
-                onPlus: _expression.tapPlus,
-                onMinus: _expression.tapMinus,
-                onBackspace: _expression.backspace,
                 onClear: _expression.clear,
-                onDone: _handleDone,
-                onNext: _handleNextOrFinish,
-                isFinishAction: _isFinishAction,
+              ),
+              ListenableBuilder(
+                listenable: _expression,
+                builder: (context, _) => KeypadGrid(
+                  onDigit: _expression.appendDigit,
+                  onPlus: _expression.tapPlus,
+                  onMinus: _expression.tapMinus,
+                  onBackspace: _expression.backspace,
+                  onClear: _expression.clear,
+                  onCursorLeft: _expression.moveCursorLeft,
+                  onCursorRight: _expression.moveCursorRight,
+                  onCursorStart: _expression.moveCursorToStart,
+                  onCursorEnd: _expression.moveCursorToEnd,
+                  canMoveCursorLeft: _expression.canMoveCursorLeft,
+                  canMoveCursorRight: _expression.canMoveCursorRight,
+                  onDone: _handleDone,
+                ),
               ),
             ],
           ),

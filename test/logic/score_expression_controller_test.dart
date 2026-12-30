@@ -326,6 +326,31 @@ void main() {
         expect(controller.displayExpression, '34 + 43');
         expect(controller.toScoreEntry(), ScoreEntry([34, 43]));
       });
+
+      test('cursor arrow helpers step over operators and jump to start/end', () {
+        controller.load(ScoreEntry([34, 43]));
+        expect(controller.canMoveCursorLeft, isTrue);
+        expect(controller.canMoveCursorRight, isFalse);
+
+        // Move past '3' and '4' of 43, then jump over '+' in a single step.
+        controller.moveCursorLeft(); // 34 + 4|3
+        expect(controller.displayCursorOffset, 6);
+        controller.moveCursorLeft(); // 34 + |43
+        expect(controller.displayCursorOffset, 5);
+        controller.moveCursorLeft(); // 34| + 43
+        expect(controller.displayCursorOffset, 2);
+        expect(controller.canMoveCursorRight, isTrue);
+
+        controller.moveCursorToStart(); // |34 + 43
+        expect(controller.cursorOffset, 0);
+        expect(controller.canMoveCursorLeft, isFalse);
+        expect(controller.canMoveCursorRight, isTrue);
+
+        controller.moveCursorToEnd(); // 34 + 43|
+        expect(controller.displayCursorOffset, 7);
+        expect(controller.canMoveCursorLeft, isTrue);
+        expect(controller.canMoveCursorRight, isFalse);
+      });
     });
   });
 }

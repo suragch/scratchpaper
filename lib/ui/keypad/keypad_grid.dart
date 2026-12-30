@@ -11,9 +11,13 @@ class KeypadGrid extends StatelessWidget {
     required this.onMinus,
     required this.onBackspace,
     required this.onClear,
+    required this.onCursorLeft,
+    required this.onCursorRight,
+    required this.onCursorStart,
+    required this.onCursorEnd,
+    required this.canMoveCursorLeft,
+    required this.canMoveCursorRight,
     required this.onDone,
-    required this.onNext,
-    required this.isFinishAction,
   });
 
   final void Function(String digit) onDigit;
@@ -21,9 +25,13 @@ class KeypadGrid extends StatelessWidget {
   final VoidCallback onMinus;
   final VoidCallback onBackspace;
   final VoidCallback onClear;
+  final VoidCallback onCursorLeft;
+  final VoidCallback onCursorRight;
+  final VoidCallback onCursorStart;
+  final VoidCallback onCursorEnd;
+  final bool canMoveCursorLeft;
+  final bool canMoveCursorRight;
   final VoidCallback onDone;
-  final VoidCallback onNext;
-  final bool isFinishAction;
 
   static const double _spacing = 8.0;
 
@@ -107,35 +115,52 @@ class KeypadGrid extends StatelessWidget {
               _operatorKey(
                 context,
                 height: keyHeight,
-                semanticsLabel: 'Clear',
-                onTap: onClear,
-                child: Text(
-                  'C',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: palette.destructive,
-                  ),
+                semanticsLabel: 'Cursor left',
+                tooltip: 'Tap to move left, hold for start',
+                onTap: canMoveCursorLeft ? onCursorLeft : null,
+                onLongPress: canMoveCursorLeft
+                    ? () {
+                        HapticFeedback.mediumImpact();
+                        onCursorStart();
+                      }
+                    : null,
+                child: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 28,
+                  color: canMoveCursorLeft
+                      ? palette.inkPrimary
+                      : palette.inkSecondary.withValues(alpha: 0.35),
                 ),
               ),
               _digitKey(context, '0', keyHeight),
+              _operatorKey(
+                context,
+                height: keyHeight,
+                semanticsLabel: 'Cursor right',
+                tooltip: 'Tap to move right, hold for end',
+                onTap: canMoveCursorRight ? onCursorRight : null,
+                onLongPress: canMoveCursorRight
+                    ? () {
+                        HapticFeedback.mediumImpact();
+                        onCursorEnd();
+                      }
+                    : null,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 28,
+                  color: canMoveCursorRight
+                      ? palette.inkPrimary
+                      : palette.inkSecondary.withValues(alpha: 0.35),
+                ),
+              ),
               _actionKey(
                 context,
                 height: keyHeight,
                 semanticsLabel: 'Done',
                 label: 'Done',
-                backgroundColor: palette.operatorSurface,
-                foregroundColor: palette.inkPrimary,
-                onTap: onDone,
-              ),
-              _actionKey(
-                context,
-                height: keyHeight,
-                semanticsLabel: isFinishAction ? 'Finish round' : 'Next player',
-                label: isFinishAction ? 'Finish ✓' : 'Next →',
                 backgroundColor: palette.brandPrimary,
                 foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                onTap: onNext,
+                onTap: onDone,
               ),
             ]),
           ],
@@ -181,7 +206,7 @@ class KeypadGrid extends StatelessWidget {
     BuildContext context, {
     required double height,
     required String semanticsLabel,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     VoidCallback? onLongPress,
     String? tooltip,
     required Widget child,
@@ -191,10 +216,12 @@ class KeypadGrid extends StatelessWidget {
       height: height,
       backgroundColor: palette.operatorSurface,
       semanticsLabel: semanticsLabel,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
       onLongPress: onLongPress,
       child: child,
     );
@@ -247,7 +274,7 @@ class _KeypadButton extends StatelessWidget {
   final double height;
   final Color backgroundColor;
   final String semanticsLabel;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final Widget child;
 
@@ -256,6 +283,7 @@ class _KeypadButton extends StatelessWidget {
     final palette = ScratchPaperColors.of(context);
     return Semantics(
       button: true,
+      enabled: onTap != null,
       excludeSemantics: true,
       label: semanticsLabel,
       child: Material(
