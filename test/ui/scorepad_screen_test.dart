@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scratchpaper/app/app.dart';
 import 'package:scratchpaper/models/saved_game_preset.dart';
+import 'package:scratchpaper/models/score_entry.dart';
 import 'package:scratchpaper/models/win_condition.dart';
 import 'package:scratchpaper/state/game_controller.dart';
 import 'package:scratchpaper/ui/keypad/keypad_grid.dart';
+import 'package:scratchpaper/ui/scorepad/round_row.dart';
 import 'package:scratchpaper/ui/sheets/player_editor_sheet.dart';
 import 'package:scratchpaper/ui/sheets/preset_chips_section.dart';
 
@@ -165,6 +167,81 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.activeGame.rounds, isEmpty);
+  });
+
+  testWidgets(
+      'does not add a new row until at least one cell in the previous row has a value',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    // Cold start shows only the Round 1 placeholder row.
+    expect(find.byType(RoundRow), findsOneWidget);
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsNothing);
+
+    // Tapping Round 1, Player 1 does not add Round 2 yet.
+    await tester.tap(firstPlaceholderCell());
+    await tester.pumpAndSettle();
+    expect(find.byType(RoundRow), findsOneWidget);
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsNothing);
+
+    // Switching to Player 2 within the empty Round 1 keeps keypad open and
+    // still does not add Round 2.
+    await tester.tap(find.bySemanticsLabel('Round 1, Player 2, blank'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KeypadGrid), findsOneWidget);
+    expect(find.text('Player 2'), findsNWidgets(2)); // header + keypad
+    expect(find.byType(RoundRow), findsOneWidget);
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsNothing);
+
+    // Moving back to Player 1 without entering a value still does not add Round 2.
+    await tester.tap(find.byTooltip('Previous player'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoundRow), findsOneWidget);
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsNothing);
+
+    // Entering an explicit 0 and committing makes Round 2 appear.
+    await tester.tap(keypadButton('0'));
+    await tester.tap(find.text('Finish ✓'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoundRow), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsOneWidget);
+
+    // Tapping Round 2, Player 1 does not add Round 3 until Round 2 has a value.
+    await tester.tap(find.bySemanticsLabel('Round 2, Player 1, blank'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoundRow), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Round 3, Player 1, blank'), findsNothing);
+
+    // Entering 5 and committing Round 2 makes Round 3 appear.
+    await tester.tap(keypadButton('5'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(controller.activeGame.rounds.length, 2);
+    expect(find.byType(RoundRow), findsNWidgets(3));
+    expect(find.bySemanticsLabel('Round 3, Player 1, blank'), findsOneWidget);
+  });
+
+  testWidgets(
+      'labeled empty trailing round does not show a new row until it has a score',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    final r0 = controller.appendRound();
+    controller.setRoundLabel(r0, 'Bonus');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RoundRow), findsOneWidget);
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsNothing);
+
+    controller.setScore(
+      roundIndex: r0,
+      playerId: controller.activeGame.players.first.id,
+      entry: ScoreEntry([10]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RoundRow), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Round 2, Player 1, blank'), findsOneWidget);
   });
 
   testWidgets('dismissing keypad via scrim auto-commits entered score',

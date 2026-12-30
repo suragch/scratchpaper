@@ -289,6 +289,9 @@ class _ScorepadGridState extends State<ScorepadGrid> {
     final players = widget.game.players;
     final rounds = widget.game.rounds;
     final leaderIds = widget.game.leaderPlayerIds;
+    final playerIds = players.map((p) => p.id).toList(growable: false);
+    final showPlaceholderRow =
+        rounds.isEmpty || rounds.last.hasAnyScore(playerIds);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -323,7 +326,7 @@ class _ScorepadGridState extends State<ScorepadGrid> {
                     onTap: widget.onEmptySpaceTap,
                     child: ListView.builder(
                       controller: _verticalController,
-                      itemCount: rounds.length + 1,
+                      itemCount: rounds.length + (showPlaceholderRow ? 1 : 0),
                       padding: EdgeInsets.only(bottom: widget.bottomPadding),
                       itemBuilder: (context, index) {
                         if (index == rounds.length) {
