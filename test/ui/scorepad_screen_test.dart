@@ -5,6 +5,7 @@ import 'package:scratchpaper/models/saved_game_preset.dart';
 import 'package:scratchpaper/models/score_entry.dart';
 import 'package:scratchpaper/models/win_condition.dart';
 import 'package:scratchpaper/state/game_controller.dart';
+import 'package:scratchpaper/ui/keypad/expression_display.dart';
 import 'package:scratchpaper/ui/keypad/keypad_grid.dart';
 import 'package:scratchpaper/ui/scorepad/round_row.dart';
 import 'package:scratchpaper/ui/sheets/player_editor_sheet.dart';
@@ -785,5 +786,112 @@ void main() {
 
     expect(controller.savedGamePresets, isEmpty);
     expect(find.text('Herts'), findsNothing);
+  });
+
+  testWidgets('tap left of 410 in expression display and press minus to negate',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    // Enter 410 and commit.
+    await tester.tap(firstPlaceholderCell());
+    await tester.pumpAndSettle();
+    await tester.tap(keypadButton('4'));
+    await tester.tap(keypadButton('1'));
+    await tester.tap(keypadButton('0'));
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // Re-open 410 cell.
+    await tester.tap(find.text('410').last);
+    await tester.pumpAndSettle();
+
+    // Tap near the left edge of the expression display (before '4' in 410).
+    final displayRect = tester.getRect(find.byType(ExpressionDisplay));
+    await tester.tapAt(Offset(displayRect.left + 24, displayRect.bottom - 20));
+    await tester.pump();
+
+    // Press minus to turn 410 into -410 without deleting/retyping.
+    await tester.tap(keypadButton('Minus'));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('-410'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    final p1 = controller.activeGame.players.first;
+    expect(controller.activeGame.rounds.first.entryFor(p1.id).terms, [-410]);
+  });
+
+  testWidgets('edit middle term 43 to 42 inside 34 + 43 + 32 via cursor tap',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    // Seed 34 + 43 + 32.
+    await tester.tap(firstPlaceholderCell());
+    await tester.pumpAndSettle();
+    final p1 = controller.activeGame.players.first;
+    controller.setScore(
+      roundIndex: 0,
+      playerId: p1.id,
+      entry: ScoreEntry([34, 43, 32]),
+    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    // Open the cell (expression "34 + 43 + 32", total "= 109").
+    await tester.tap(find.text('34 + 43 + 32'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('= 109'),
+      ),
+      findsOneWidget,
+    );
+
+    // Drag/tap to right after '3' of 43 in the right-aligned expression text.
+    final exprFinder = find.descendant(
+      of: find.byType(ExpressionDisplay),
+      matching: find.text('34 + 43 + 32'),
+    );
+    final exprRect = tester.getRect(exprFinder);
+    // "34 + 43 + 32" has 12 chars; right after '3' of 43 is char 7 of 12.
+    final targetX = exprRect.left + exprRect.width * (7 / 12);
+    await tester.tapAt(Offset(targetX, exprRect.center.dy));
+    await tester.pump();
+
+    await tester.tap(keypadButton('Backspace'));
+    await tester.tap(keypadButton('2'));
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('34 + 42 + 32'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ExpressionDisplay),
+        matching: find.text('= 108'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.activeGame.rounds.first.entryFor(p1.id).terms,
+      [34, 42, 32],
+    );
   });
 }

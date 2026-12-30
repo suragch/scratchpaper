@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -20,38 +23,139 @@ class ExpressionDisplay extends StatefulWidget {
 }
 
 class _ExpressionDisplayState extends State<ExpressionDisplay> {
-  final ScrollController _tapeScrollController = ScrollController();
+  static const double _horizontalPadding = 3.0;
+  static const double _caretWidth = 2.2;
+  static const double _caretScrollMargin = 16.0;
+  static const Duration _blinkInterval = Duration(milliseconds: 530);
+
+  final ScrollController _scrollController = ScrollController();
+
+  Timer? _blinkTimer;
+  bool _cursorVisible = true;
+
+  // Cached layout geometry from the latest build for accurate tap/drag hit tests.
+  double _lastViewportWidth = 0;
+  double _lastTextLeft = 0;
+  double _lastCaretX = 0;
+  String _lastText = '';
+  TextStyle? _lastTextStyle;
+  TextScaler _lastTextScaler = TextScaler.noScaling;
 
   @override
   void initState() {
     super.initState();
-    widget.expression.addListener(_scrollTapeToEnd);
+    widget.expression.addListener(_onExpressionChanged);
+    _resetCursorBlink();
   }
 
   @override
   void didUpdateWidget(ExpressionDisplay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.expression != widget.expression) {
-      oldWidget.expression.removeListener(_scrollTapeToEnd);
-      widget.expression.addListener(_scrollTapeToEnd);
+      oldWidget.expression.removeListener(_onExpressionChanged);
+      widget.expression.addListener(_onExpressionChanged);
+      _resetCursorBlink();
+      _scheduleEnsureCaretVisible();
     }
   }
 
   @override
   void dispose() {
-    widget.expression.removeListener(_scrollTapeToEnd);
-    _tapeScrollController.dispose();
+    _blinkTimer?.cancel();
+    widget.expression.removeListener(_onExpressionChanged);
+    _scrollController.dispose();
     super.dispose();
   }
 
-  void _scrollTapeToEnd() {
+  void _onExpressionChanged() {
+    _resetCursorBlink();
+    _scheduleEnsureCaretVisible();
+  }
+
+  void _resetCursorBlink() {
+    _blinkTimer?.cancel();
+    if (!_cursorVisible && mounted) {
+      setState(() => _cursorVisible = true);
+    } else {
+      _cursorVisible = true;
+    }
+    _blinkTimer = Timer.periodic(_blinkInterval, (_) {
+      if (!mounted) return;
+      setState(() => _cursorVisible = !_cursorVisible);
+    });
+  }
+
+  void _scheduleEnsureCaretVisible() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_tapeScrollController.hasClients) return;
-      final max = _tapeScrollController.position.maxScrollExtent;
-      if (max > 0) {
-        _tapeScrollController.jumpTo(max);
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent <= 0) return;
+
+      final currentOffset = _scrollController.offset;
+      final visibleLeft = currentOffset + _caretScrollMargin;
+      final visibleRight =
+          currentOffset + _lastViewportWidth - _caretScrollMargin;
+
+      double? target;
+      if (_lastCaretX < visibleLeft) {
+        target = _lastCaretX - _caretScrollMargin;
+      } else if (_lastCaretX > visibleRight) {
+        target = _lastCaretX - _lastViewportWidth + _caretScrollMargin;
+      }
+
+      if (target != null) {
+        _scrollController.jumpTo(target.clamp(0.0, maxExtent));
       }
     });
+  }
+
+  void _updateCursorFromLocalX(double localDx) {
+    final text = _lastText;
+    if (text.isEmpty) {
+      widget.expression.setCursor(0);
+      return;
+    }
+    final style = _lastTextStyle;
+    if (style == null) return;
+
+    final scrollOffset =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    final contentX = scrollOffset + localDx;
+    final textX = contentX - _lastTextLeft;
+
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: _lastTextScaler,
+    )..layout();
+    final position = painter.getPositionForOffset(Offset(textX, 0));
+    painter.dispose();
+
+    widget.expression.setCursorFromDisplayOffset(position.offset);
+    _resetCursorBlink();
+  }
+
+  void _handleHorizontalDragUpdate(DragUpdateDetails details) {
+    final localDx = details.localPosition.dx;
+    if (_scrollController.hasClients &&
+        _scrollController.position.maxScrollExtent > 0) {
+      const edgeZone = 24.0;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (localDx < edgeZone) {
+        final step = ((edgeZone - localDx).clamp(1.0, edgeZone)) * 0.6;
+        _scrollController.jumpTo(
+          (_scrollController.offset - step).clamp(0.0, maxExtent),
+        );
+      } else if (localDx > _lastViewportWidth - edgeZone) {
+        final step =
+            ((localDx - (_lastViewportWidth - edgeZone)).clamp(1.0, edgeZone)) *
+                0.6;
+        _scrollController.jumpTo(
+          (_scrollController.offset + step).clamp(0.0, maxExtent),
+        );
+      }
+    }
+    _updateCursorFromLocalX(localDx);
   }
 
   @override
@@ -70,17 +174,19 @@ class _ExpressionDisplayState extends State<ExpressionDisplay> {
         final liveTotal = expr.liveTotal;
         final projectedTotal =
             (widget.basePlayerTotal - widget.originalCellTotal) + liveTotal;
-        final tape = expr.displayExpression;
-        final showEquals = expr.hasMultipleTerms || expr.hasPendingOperator;
-        final primaryText = expr.hasValue
-            ? (showEquals ? '= $liveTotal' : '$liveTotal')
-            : '0';
+        final text = expr.displayExpression;
+        final showEquals = expr.hasValue &&
+            (expr.hasMultipleTerms ||
+                expr.hasPendingOperator ||
+                expr.hasEmptyTermSlot);
+
+        final expressionStyle = ScratchPaperTextStyles.keypadReadout(palette);
 
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
           child: Container(
-            height: 80,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            height: 82,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             decoration: BoxDecoration(
               color: palette.paperBackground,
               border: Border(
@@ -118,41 +224,142 @@ class _ExpressionDisplayState extends State<ExpressionDisplay> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: SingleChildScrollView(
-                        controller: _tapeScrollController,
-                        scrollDirection: Axis.horizontal,
-                        reverse: false,
-                        child: Container(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            tape,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                              color: palette.inkSecondary,
-                              fontFeatures: ScratchPaperTextStyles.tabular,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: showEquals
+                          ? Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '= $liveTotal',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.inkSecondary,
+                                  fontFeatures: ScratchPaperTextStyles.tabular,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),
-                const Spacer(),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      primaryText,
-                      style: ScratchPaperTextStyles.keypadReadout(palette)
-                          .copyWith(
-                        color: expr.hasValue
-                            ? palette.inkPrimary
-                            : palette.inkSecondary.withValues(alpha: 0.4),
-                      ),
-                    ),
+                const SizedBox(height: 2),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final viewportWidth = constraints.maxWidth;
+                      final displayForMeasure = text.isEmpty ? '0' : text;
+                      final painter = TextPainter(
+                        text: TextSpan(
+                          text: displayForMeasure,
+                          style: expressionStyle,
+                        ),
+                        textDirection: TextDirection.ltr,
+                        textScaler: clampedScaler,
+                      )..layout();
+
+                      final textWidth = painter.width;
+                      final textHeight = painter.height;
+                      final contentWidth = math.max(
+                        viewportWidth,
+                        textWidth + (_horizontalPadding * 2),
+                      );
+                      final textLeft =
+                          contentWidth - _horizontalPadding - textWidth;
+
+                      final caretLocalX = text.isEmpty
+                          ? 0.0
+                          : painter
+                              .getOffsetForCaret(
+                                TextPosition(
+                                  offset: expr.displayCursorOffset,
+                                ),
+                                Rect.zero,
+                              )
+                              .dx;
+                      painter.dispose();
+
+                      final caretX = textLeft + caretLocalX;
+
+                      _lastViewportWidth = viewportWidth;
+                      _lastTextLeft = textLeft;
+                      _lastCaretX = caretX;
+                      _lastText = text;
+                      _lastTextStyle = expressionStyle;
+                      _lastTextScaler = clampedScaler;
+
+                      final caretTop = math.max(
+                        0.0,
+                        (constraints.maxHeight - textHeight) / 2,
+                      );
+                      final caretLeft = (caretX - (_caretWidth / 2))
+                          .clamp(0.0, contentWidth - _caretWidth);
+
+                      return Semantics(
+                        textField: true,
+                        readOnly: true,
+                        label: text.isEmpty ? '0' : text,
+                        hint: 'Tap or drag to move cursor',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (details) =>
+                              _updateCursorFromLocalX(details.localPosition.dx),
+                          onHorizontalDragStart: (details) =>
+                              _updateCursorFromLocalX(details.localPosition.dx),
+                          onHorizontalDragUpdate: _handleHorizontalDragUpdate,
+                          child: SingleChildScrollView(
+                            controller: _scrollController,
+                            scrollDirection: Axis.horizontal,
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: SizedBox(
+                              width: contentWidth,
+                              height: constraints.maxHeight,
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    right: _horizontalPadding,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        text.isEmpty ? '0' : text,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: text.isEmpty
+                                            ? expressionStyle.copyWith(
+                                                color: palette.inkSecondary
+                                                    .withValues(alpha: 0.4),
+                                              )
+                                            : expressionStyle,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: caretLeft,
+                                    top: caretTop + 1,
+                                    width: _caretWidth,
+                                    height: math.max(16.0, textHeight - 2),
+                                    child: IgnorePointer(
+                                      child: Opacity(
+                                        opacity: _cursorVisible ? 1.0 : 0.0,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: palette.brandPrimary,
+                                            borderRadius:
+                                                BorderRadius.circular(1.5),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
