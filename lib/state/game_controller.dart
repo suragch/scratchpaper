@@ -480,7 +480,7 @@ class GameController extends ChangeNotifier {
     _commitGameUpdate(_activeGame.copyWith(rounds: updatedRounds));
   }
 
-  void pruneEmptyTrailingRound() {
+  void pruneEmptyTrailingRound({int? keepRoundIndex}) {
     final rounds = _activeGame.rounds;
     if (rounds.isEmpty) return;
     final playerIds =
@@ -488,6 +488,9 @@ class GameController extends ChangeNotifier {
     final updatedRounds = List<Round>.of(rounds);
     var changed = false;
     while (updatedRounds.isNotEmpty) {
+      if (keepRoundIndex != null && updatedRounds.length - 1 <= keepRoundIndex) {
+        break;
+      }
       final last = updatedRounds.last;
       final hasLabel = last.label != null && last.label!.trim().isNotEmpty;
       if (!last.hasAnyScore(playerIds) && !hasLabel) {

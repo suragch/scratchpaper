@@ -222,6 +222,32 @@ void main() {
   });
 
   testWidgets(
+      'switching from an empty trailing round to an earlier empty round keeps keypad open',
+      (tester) async {
+    final controller = await pumpApp(tester);
+
+    // Create two completely empty rounds and open Round 2, Player 1.
+    controller.appendRound();
+    controller.appendRound();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('Round 2, Player 1, blank'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KeypadGrid), findsOneWidget);
+    expect(find.text('Round 2'), findsOneWidget);
+
+    // Tap Round 1, Player 2 (empty) -> Round 2 is pruned, Round 1 stays and
+    // keypad remains open on Round 1, Player 2.
+    await tester.tap(find.bySemanticsLabel('Round 1, Player 2, blank'));
+    await tester.pumpAndSettle();
+
+    expect(controller.activeGame.rounds.length, 1);
+    expect(find.byType(KeypadGrid), findsOneWidget);
+    expect(find.text('Round 1'), findsOneWidget);
+    expect(find.text('Player 2'), findsNWidgets(2)); // header + keypad
+  });
+
+  testWidgets(
       'labeled empty trailing round does not show a new row until it has a score',
       (tester) async {
     final controller = await pumpApp(tester);

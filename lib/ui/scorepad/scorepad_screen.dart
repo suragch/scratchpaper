@@ -181,8 +181,8 @@ class _ScorepadScreenState extends State<ScorepadScreen>
         return;
       }
       _keypadKey.currentState?.commitCurrent();
-      if (pruneTrailingEmpty && roundIndex != _activeRoundIndex) {
-        widget.controller.pruneEmptyTrailingRound();
+      if (pruneTrailingEmpty) {
+        widget.controller.pruneEmptyTrailingRound(keepRoundIndex: roundIndex);
       }
       game = widget.controller.activeGame;
       if (roundIndex >= game.rounds.length) {

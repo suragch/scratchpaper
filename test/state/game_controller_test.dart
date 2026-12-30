@@ -203,6 +203,21 @@ void main() {
       expect(controller.activeGame.rounds.first.entryFor(p1.id), ScoreEntry([0]));
     });
 
+    test('pruneEmptyTrailingRound with keepRoundIndex only prunes rounds after it', () {
+      controller.appendRound(); // blank r0
+      controller.appendRound(); // blank r1
+      controller.appendRound(); // blank r2
+
+      controller.pruneEmptyTrailingRound(keepRoundIndex: 1);
+      expect(controller.activeGame.rounds.length, 2);
+
+      controller.pruneEmptyTrailingRound(keepRoundIndex: 0);
+      expect(controller.activeGame.rounds.length, 1);
+
+      controller.pruneEmptyTrailingRound();
+      expect(controller.activeGame.rounds, isEmpty);
+    });
+
     test('resumeFromHistory saves current scored game and supports undo', () {
       final p1 = controller.activeGame.players[0];
       final r0 = controller.appendRound();
