@@ -1,0 +1,41 @@
+{
+  "app_name": "ScratchPaper",
+  "banner_tagline": "Simple card game scorepad.\nNo ads. Works offline.",
+  "banner_tagline_wide": "Simple card game scorepad. No ads. Works offline.",
+  "slides": [
+    {
+      "id": "01_scorepad",
+      "headline": "Simple. No Ads.",
+      "subtitle": "Clean, distraction-free scoring for card night",
+      "theme": "cream",
+      "accent": "blue",
+      "mode": "single"
+    },
+    {
+      "id": "02_keypad",
+      "headline": "Built-In Score Math",
+      "subtitle": "Add and subtract right inside any cell",
+      "theme": "stone",
+      "accent": "blue",
+      "mode": "single"
+    },
+    {
+      "id": "03_win_mode",
+      "headline": "High or Low Wins",
+      "subtitle": "Tap the trophy to switch for Rummy, Hearts, or Golf",
+      "theme": "blush",
+      "accent": "coral",
+      "mode": "single"
+    },
+    {
+      "id": "04_history_presets",
+      "headline": "Offline & Ready",
+      "subtitle": "Past games and saved presets stay on your device",
+      "theme": "sage",
+      "accent": "gold",
+      "mode": "dual",
+      "back_screen": "04b_presets",
+      "front_screen": "04a_history"
+    }
+  ]
+}
