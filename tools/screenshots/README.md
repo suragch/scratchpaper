@@ -33,8 +33,8 @@ All PNGs are validated as opaque 24-bit RGB (no alpha channel) and under 8 MB.
 
 ### Google Play (`supplemental/screenshots/google_play/`)
 - `phone/` — **1080 × 1920** (portrait, 4 slides)
-- `tablet_7in/` — **1080 × 1920** (portrait, 4 slides)
-- `tablet_10in/` — **1440 × 2560** (portrait, 4 slides)
+- `tablet_7in/` — **1440 × 1920** (portrait 3:4, 4 slides)
+- `tablet_10in/` — **1920 × 2560** (portrait 3:4, 4 slides)
 - `feature_graphic.png` — **1024 × 500** (feature graphic)
 
 ### Store Icons (`supplemental/logo/`)

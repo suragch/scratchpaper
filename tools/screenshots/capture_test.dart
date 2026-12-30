@@ -154,14 +154,14 @@ const List<_DeviceSpec> _devices = [
   ),
   _DeviceSpec(
     name: 'android_tablet_7in',
-    logicalSize: Size(540, 960),
-    pixelRatio: 2.0,
+    logicalSize: Size(600, 800),
+    pixelRatio: 2.5,
     padding: EdgeInsets.only(top: 32, bottom: 18),
   ),
   _DeviceSpec(
     name: 'android_tablet_10in',
-    logicalSize: Size(720, 1280),
-    pixelRatio: 2.0,
+    logicalSize: Size(720, 960),
+    pixelRatio: 3.0,
     padding: EdgeInsets.only(top: 32, bottom: 20),
   ),
 ];
